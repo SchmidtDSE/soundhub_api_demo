@@ -9,16 +9,36 @@ This repo extends the soundhub-api, using [api-dock](https://github.com/SchmidtD
 
 - **Base API**: https://eshpezgjnn.us-west-2.awsapprunner.com
 - **Core SoundHub API**: https://eshpezgjnn.us-west-2.awsapprunner.com/core/latest
-- **PNW Owl Detections**: https://eshpezgjnn.us-west-2.awsapprunner.com/owl/latest/recordings/{recording_id}/detections
+- **Models**: https://eshpezgjnn.us-west-2.awsapprunner.com/databases
+- **Detections**: `https://eshpezgjnn.us-west-2.awsapprunner.com/<model>/latest/recordings/{recording_id}/detections/`
 
 
-## PNW Owl Detections
+## Models
 
-[Pacific Northwest Owl detections](https://github.com/zjruff/Shiny_PNW-Cnet) have been added to the core SoundHub API as described in the [detections endpoint documentation](https://api.dev.wildlifesoundhub.org/docs#/recordings/read_recording_detections_recordings__id__detections__get).
+Detections come from Robin runs. Robin writes one detections file for each recording of each model, and lists every current file in its index (`s3://dse-soundhub/robin/index/current_files.parquet`). The API serves every model that has detections in the index, so a model Robin adds is served after the next daily refresh (or a restart), with no config change.
 
-**Endpoint**: `GET /recordings/{recording_id}/detections`
+**Endpoint**: `GET /databases` lists the models as `<name>/<version>`. Use it instead of hard-coding model names:
 
-**Query Parameters**:
+```json
+["birdnet-native/2.4", "owl/4.0", "perch-native/1.8"]
+```
+
+Each entry is the start of the model's URLs: `/<name>/<version>/...`, or `/<name>/latest/...` for the highest version. Names and versions come from Robin's `model_id` (`owl/v4` is `owl/4.0`, `birdnet-native/v2p4` is `birdnet-native/2.4`). A model with several detections presets in the index serves the one with the most files.
+
+
+## Detections
+
+Each request reads the Robin files of the recordings it names. A request for a recording with no file for the model gets 404.
+
+**One recording**: `GET /<model>/<version>/recordings/{recording_id}/detections/`
+
+**Several recordings**: `GET /<model>/<version>/detections/?recording=1&recording=10` (up to 50). Without `recording` the request gets 400. Add `count=true` for the number of detections of each species:
+
+```json
+[{"common_name": "Flammulated owl", "scientific_name": "Psiloscops flammeolus", "count": 2849}]
+```
+
+**Query Parameters** (both routes):
 - `confidence` - Filter by minimum confidence level
 - `scientific_name` - Filter by scientific name (case-insensitive)
 - `common_name` - Filter by common name (case-insensitive)
@@ -33,7 +53,7 @@ This repo extends the soundhub-api, using [api-dock](https://github.com/SchmidtD
 **Example**:
 
 ```bash
- curl "https://eshpezgjnn.us-west-2.awsapprunner.com/owl/latest/recordings/3/detections?limit=5&sort=confidence&direction=desc"
+ curl "https://eshpezgjnn.us-west-2.awsapprunner.com/owl/latest/recordings/3/detections/?limit=5&sort=confidence&direction=desc"
  ```
 
 **Returns**: Array of detection objects
@@ -41,18 +61,20 @@ This repo extends the soundhub-api, using [api-dock](https://github.com/SchmidtD
 ```json
 [
   {
-    "id": "string - Unique detection identifier",
-    "common_name": "string - Common name of detected species",
-    "scientific_name": "string - Scientific name of detected species",
-    "class": "string - Species classification code used by PNW OWL",
+    "id": "string - Detection identifier: <recording_id>_t<start_time>_r<rank>",
+    "recording_id": "integer - ID of the source recording",
+    "common_name": "string - Common name of detected species ('Unknown' if none)",
+    "scientific_name": "string - Scientific name of detected species ('Unknown' if none)",
+    "label": "string - The model's own label for the class",
     "confidence": "float - Detection confidence score (0-1)",
-    "rank": "integer - Detection rank/priority",
+    "rank": "integer - Rank of the detection within its time window",
     "start_time": "float - Detection start time in seconds",
-    "end_time": "float - Detection end time in seconds",
-    "recording_id": "integer - ID of the source recording"
+    "end_time": "float - Detection end time in seconds"
   }
 ]
 ```
+
+The API renames Robin's columns to these names (`score` is `confidence`, `window_start_s` is `start_time`, ...). This keeps the existing API shape until the API follows the SoundHub standard.
 
 ---
 
@@ -131,6 +153,8 @@ Endpoint smoke tests live in `api_tests/` and are driven by `api_tests/endpoints
 
 - for local tests you must first start the server
 - when hitting the `core/latest` endpoints you must have `SOUNDHUB_SESSION_TOKEN` set as an env-var.
+- the server needs AWS credentials that can read Robin's index and runs (`s3://dse-soundhub/robin/`); it reads the index at startup.
+- the model suites use recordings 1 and 10, which have Robin files for every model (see `robin_recording_id` in the config).
 
 ```bash
 # test local dev server
