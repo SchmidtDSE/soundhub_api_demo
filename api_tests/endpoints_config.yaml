@@ -49,7 +49,8 @@ kill_cache: false
 
 # ── Discovery ─────────────────────────────────────────────────────────────────
 # Steps run in order before any suite. Use {var_name} to reference IDs found
-# in earlier steps. If a required ID is missing the step is skipped.
+# in earlier steps. If a required ID is missing the step is skipped. A step
+# with `value:` sets the ID directly instead of calling an endpoint.
 
 discovery:
   project_id:
@@ -73,30 +74,19 @@ discovery:
     field: id
     requires: [recording_id]
 
-  birdnet_detection_id:
-    path: /birdnet/latest/detections/
-    params: {limit: "1"}
-    field: id
+  # Recordings with Robin files for every model (owl, birdnet-native,
+  # perch-native). No endpoint lists them, so they are fixed values.
+  robin_recording_id:
+    value: "1"
 
-  birdnet_recording_id:
-    path: /birdnet/latest/detections/{birdnet_detection_id}
-    field: recording_id
-    requires: [birdnet_detection_id]
-
-  owl_detection_id:
-    path: /owl/latest/detections/
-    params: {limit: "1"}
-    field: id
-
-  owl_recording_id:
-    path: /owl/latest/detections/{owl_detection_id}
-    field: recording_id
-    requires: [owl_detection_id]
+  robin_recording_id_2:
+    value: "10"
 
 
 # ── Suites ────────────────────────────────────────────────────────────────────
 # Each suite becomes a section in the output markdown. Tests run in order.
-# Use {var_name} in path/params/label to substitute discovered IDs.
+# Use {var_name} in path/params/label to substitute discovered IDs. A list
+# param value is sent as a repeated key (?recording=1&recording=10).
 # Add requires: [var_name, ...] to skip a test when an ID wasn't found.
 
 suites:
@@ -262,75 +252,132 @@ suites:
         requires: [obs_id]
 
 
-  - name: Birdnet Database
+  - name: Model Listing
     tests:
 
-      - label: GET /birdnet/latest/detections/
-        path: /birdnet/latest/detections/
+      - label: GET /models/list
+        path: /models/list
+        note: "the Robin models in the current files index"
 
-      - label: GET /birdnet/latest/detections/?limit=5
-        path: /birdnet/latest/detections/
-        params: {limit: "5"}
 
-      - label: GET /birdnet/latest/detections/?limit=3&sort=id&direction=DESC
-        path: /birdnet/latest/detections/
-        params: {limit: "3", sort: "id", direction: "DESC"}
+  - name: OWL (Robin)
+    tests:
 
-      - label: GET /birdnet/latest/detections/?limit=3&offset=3
-        path: /birdnet/latest/detections/
-        params: {limit: "3", offset: "3"}
+      - label: GET /owl/latest/recordings/{robin_recording_id}/detections/
+        path: /owl/latest/recordings/{robin_recording_id}/detections/
+        requires: [robin_recording_id]
 
-      - label: GET /birdnet/latest/detections/{birdnet_detection_id}
-        path: /birdnet/latest/detections/{birdnet_detection_id}
-        requires: [birdnet_detection_id]
-
-      - label: GET /birdnet/latest/recordings/{birdnet_recording_id}/detections/
-        path: /birdnet/latest/recordings/{birdnet_recording_id}/detections/
-        requires: [birdnet_recording_id]
-
-      - label: GET /birdnet/latest/recordings/{birdnet_recording_id}/detections/?confidence=0.8
-        path: /birdnet/latest/recordings/{birdnet_recording_id}/detections/
+      - label: GET /owl/latest/recordings/{robin_recording_id}/detections/?confidence=0.8
+        path: /owl/latest/recordings/{robin_recording_id}/detections/
         params: {confidence: "0.8"}
-        requires: [birdnet_recording_id]
+        requires: [robin_recording_id]
 
-      - label: GET /birdnet/latest/recordings/{birdnet_recording_id}/detections/?sort=confidence&direction=DESC
-        path: /birdnet/latest/recordings/{birdnet_recording_id}/detections/
-        params: {sort: "confidence", direction: "DESC"}
-        requires: [birdnet_recording_id]
+      - label: GET /owl/latest/recordings/{robin_recording_id}/detections/?sort=confidence&direction=DESC&limit=5
+        path: /owl/latest/recordings/{robin_recording_id}/detections/
+        params: {sort: "confidence", direction: "DESC", limit: "5"}
+        requires: [robin_recording_id]
 
+      - label: GET /owl/latest/recordings/{robin_recording_id}/detections/?limit=3&offset=3
+        path: /owl/latest/recordings/{robin_recording_id}/detections/
+        params: {limit: "3", offset: "3"}
+        requires: [robin_recording_id]
 
-  - name: Owl Database
-    tests:
+      - label: GET /owl/latest/detections/?recording={robin_recording_id}&recording={robin_recording_id_2}
+        path: /owl/latest/detections/
+        params: {recording: ["{robin_recording_id}", "{robin_recording_id_2}"]}
+        requires: [robin_recording_id, robin_recording_id_2]
+
+      - label: GET /owl/latest/detections/?recording={robin_recording_id}&recording={robin_recording_id_2}&count=true
+        path: /owl/latest/detections/
+        params: {recording: ["{robin_recording_id}", "{robin_recording_id_2}"], count: "true"}
+        requires: [robin_recording_id, robin_recording_id_2]
 
       - label: GET /owl/latest/detections/
         path: /owl/latest/detections/
+        note: "expect 400 — each request names its recordings"
 
-      - label: GET /owl/latest/detections/?limit=5
-        path: /owl/latest/detections/
-        params: {limit: "5"}
+      - label: GET /owl/latest/recordings/999999999/detections/
+        path: /owl/latest/recordings/999999999/detections/
+        note: "expect 404 — no Robin file for this recording"
 
-      - label: GET /owl/latest/detections/?limit=3&sort=id&direction=DESC
-        path: /owl/latest/detections/
-        params: {limit: "3", sort: "id", direction: "DESC"}
 
-      - label: GET /owl/latest/detections/?limit=3&offset=3
-        path: /owl/latest/detections/
-        params: {limit: "3", offset: "3"}
+  - name: BirdNET native (Robin)
+    tests:
 
-      - label: GET /owl/latest/detections/{owl_detection_id}
-        path: /owl/latest/detections/{owl_detection_id}
-        requires: [owl_detection_id]
+      - label: GET /birdnet-native/latest/recordings/{robin_recording_id}/detections/
+        path: /birdnet-native/latest/recordings/{robin_recording_id}/detections/
+        requires: [robin_recording_id]
 
-      - label: GET /owl/latest/recordings/{owl_recording_id}/detections/
-        path: /owl/latest/recordings/{owl_recording_id}/detections/
-        requires: [owl_recording_id]
-
-      - label: GET /owl/latest/recordings/{owl_recording_id}/detections/?confidence=0.8
-        path: /owl/latest/recordings/{owl_recording_id}/detections/
+      - label: GET /birdnet-native/latest/recordings/{robin_recording_id}/detections/?confidence=0.8
+        path: /birdnet-native/latest/recordings/{robin_recording_id}/detections/
         params: {confidence: "0.8"}
-        requires: [owl_recording_id]
+        requires: [robin_recording_id]
 
-      - label: GET /owl/latest/recordings/{owl_recording_id}/detections/?sort=confidence&direction=DESC
-        path: /owl/latest/recordings/{owl_recording_id}/detections/
-        params: {sort: "confidence", direction: "DESC"}
-        requires: [owl_recording_id]
+      - label: GET /birdnet-native/latest/recordings/{robin_recording_id}/detections/?sort=confidence&direction=DESC&limit=5
+        path: /birdnet-native/latest/recordings/{robin_recording_id}/detections/
+        params: {sort: "confidence", direction: "DESC", limit: "5"}
+        requires: [robin_recording_id]
+
+      - label: GET /birdnet-native/latest/recordings/{robin_recording_id}/detections/?limit=3&offset=3
+        path: /birdnet-native/latest/recordings/{robin_recording_id}/detections/
+        params: {limit: "3", offset: "3"}
+        requires: [robin_recording_id]
+
+      - label: GET /birdnet-native/latest/detections/?recording={robin_recording_id}&recording={robin_recording_id_2}
+        path: /birdnet-native/latest/detections/
+        params: {recording: ["{robin_recording_id}", "{robin_recording_id_2}"]}
+        requires: [robin_recording_id, robin_recording_id_2]
+
+      - label: GET /birdnet-native/latest/detections/?recording={robin_recording_id}&recording={robin_recording_id_2}&count=true
+        path: /birdnet-native/latest/detections/
+        params: {recording: ["{robin_recording_id}", "{robin_recording_id_2}"], count: "true"}
+        requires: [robin_recording_id, robin_recording_id_2]
+
+      - label: GET /birdnet-native/latest/detections/
+        path: /birdnet-native/latest/detections/
+        note: "expect 400 — each request names its recordings"
+
+      - label: GET /birdnet-native/latest/recordings/999999999/detections/
+        path: /birdnet-native/latest/recordings/999999999/detections/
+        note: "expect 404 — no Robin file for this recording"
+
+
+  - name: Perch native (Robin)
+    tests:
+
+      - label: GET /perch-native/latest/recordings/{robin_recording_id}/detections/
+        path: /perch-native/latest/recordings/{robin_recording_id}/detections/
+        requires: [robin_recording_id]
+
+      - label: GET /perch-native/latest/recordings/{robin_recording_id}/detections/?confidence=0.8
+        path: /perch-native/latest/recordings/{robin_recording_id}/detections/
+        params: {confidence: "0.8"}
+        requires: [robin_recording_id]
+
+      - label: GET /perch-native/latest/recordings/{robin_recording_id}/detections/?sort=confidence&direction=DESC&limit=5
+        path: /perch-native/latest/recordings/{robin_recording_id}/detections/
+        params: {sort: "confidence", direction: "DESC", limit: "5"}
+        requires: [robin_recording_id]
+
+      - label: GET /perch-native/latest/recordings/{robin_recording_id}/detections/?limit=3&offset=3
+        path: /perch-native/latest/recordings/{robin_recording_id}/detections/
+        params: {limit: "3", offset: "3"}
+        requires: [robin_recording_id]
+
+      - label: GET /perch-native/latest/detections/?recording={robin_recording_id}&recording={robin_recording_id_2}
+        path: /perch-native/latest/detections/
+        params: {recording: ["{robin_recording_id}", "{robin_recording_id_2}"]}
+        requires: [robin_recording_id, robin_recording_id_2]
+
+      - label: GET /perch-native/latest/detections/?recording={robin_recording_id}&recording={robin_recording_id_2}&count=true
+        path: /perch-native/latest/detections/
+        params: {recording: ["{robin_recording_id}", "{robin_recording_id_2}"], count: "true"}
+        requires: [robin_recording_id, robin_recording_id_2]
+
+      - label: GET /perch-native/latest/detections/
+        path: /perch-native/latest/detections/
+        note: "expect 400 — each request names its recordings"
+
+      - label: GET /perch-native/latest/recordings/999999999/detections/
+        path: /perch-native/latest/recordings/999999999/detections/
+        note: "expect 404 — no Robin file for this recording"

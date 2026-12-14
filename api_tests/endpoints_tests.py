@@ -366,6 +366,10 @@ def _discover_ids(
     ids: Dict[str, Any] = {}
 
     for id_name, step in discovery.items():
+        # A fixed value, for IDs no endpoint lists (e.g. recordings with Robin files).
+        if "value" in step:
+            ids[id_name] = step["value"]
+            continue
         requires = step.get("requires", [])
         missing = [r for r in requires if ids.get(r) is None]
         if missing:
@@ -419,7 +423,12 @@ def _run_suite(
 
         path = _substitute(test["path"], ids)
         label = _substitute(raw_label, ids)
-        params = {k: _substitute(str(v), ids) for k, v in test.get("params", {}).items()}
+        # A list value is sent as a repeated key (?recording=1&recording=10).
+        params = {
+            k: [_substitute(str(item), ids) for item in v] if isinstance(v, list)
+            else _substitute(str(v), ids)
+            for k, v in test.get("params", {}).items()
+        }
 
         _hit(client, results, label, path, params or None, test.get("note"),
              section=section, cookies=cookies, log=log, key=raw_label, kill_cache=kill_cache)
@@ -444,7 +453,10 @@ def _hit(
 
     full_url = str(client.base_url).rstrip("/") + path
     if req_params:
-        full_url += "?" + "&".join(f"{k}={v}" for k, v in req_params.items())
+        full_url += "?" + "&".join(
+            f"{k}={item}" for k, v in req_params.items()
+            for item in (v if isinstance(v, list) else [v])
+        )
 
     start = time.perf_counter()
     try:
