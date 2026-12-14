@@ -1,7 +1,7 @@
 # Detections come from Robin runs: one file for each recording of each model,
 # found through Robin's index of current files (needs api_dock >= 0.12.0).
 # - The robin_models lookup lists the models in the index; each one becomes a
-#   model/version (see slugs), and GET /models/list lists them for the frontend.
+#   model/version (see slugs), listed by GET /databases for the frontend.
 # - The robin_detections catalog is a local copy of the index's files. Each
 #   model/version reads the files of its own model_id and preset; the
 #   recordings come from the request.
@@ -21,9 +21,9 @@ lookups:
   # One row per Robin model with detections: its API name and version
   # (owl/v4 -> owl 4.0, birdnet-native/v2p4 -> birdnet-native 2.4) and the
   # preset it serves. A model with several detections presets serves the one
-  # with the most files. GET /models/list runs the same query (see slugs).
+  # with the most files.
   robin_models:
-    sql: &robin_models_sql |
+    sql: |
       SELECT name, version, replace(name, '-', '_') || '_' || replace(version, '.', 'p') AS schema,
              model_id, preset
       FROM (
@@ -73,20 +73,6 @@ slugs:
           file_from: robin_detections
           values: {model_id: "{{row.model_id}}", preset: "{{row.preset}}"}
           params: {recording_id: recording}
-  # GET /models/list: the robin_models rows, read from the index on each
-  # request, for the frontend to list instead of hard-coding model names. A
-  # model Robin adds shows here at once; its URLs work after the lookup's next
-  # refresh. (GET /models/ itself is api_dock's list of this database's routes.)
-  - name: models
-    description: Robin models in the current files index
-    routes:
-      - route: list
-        sql: *robin_models_sql
-
-# The routes and query params below are for the models, not for the
-# /models/list listing.
-route_exclusions: [models]
-query_exclusions: [models]
 
 # Added to every model/version. Both routes read the request's recordings: one
 # from the path, or up to 50 from ?recording=a&recording=b.

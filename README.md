@@ -9,7 +9,7 @@ This repo extends the soundhub-api, using [api-dock](https://github.com/SchmidtD
 
 - **Base API**: https://eshpezgjnn.us-west-2.awsapprunner.com
 - **Core SoundHub API**: https://eshpezgjnn.us-west-2.awsapprunner.com/core/latest
-- **Models**: https://eshpezgjnn.us-west-2.awsapprunner.com/models/list
+- **Models**: https://eshpezgjnn.us-west-2.awsapprunner.com/databases
 - **Detections**: `https://eshpezgjnn.us-west-2.awsapprunner.com/<model>/latest/recordings/{recording_id}/detections/`
 
 
@@ -17,19 +17,13 @@ This repo extends the soundhub-api, using [api-dock](https://github.com/SchmidtD
 
 Detections come from Robin runs. Robin writes one detections file for each recording of each model, and lists every current file in its index (`s3://dse-soundhub/robin/index/current_files.parquet`). The API serves every model that has detections in the index, so a model Robin adds is served after the next daily refresh (or a restart), with no config change.
 
-**Endpoint**: `GET /models/list` lists the models. Use it instead of hard-coding model names:
+**Endpoint**: `GET /databases` lists the models as `<name>/<version>`. Use it instead of hard-coding model names:
 
 ```json
-[
-  {"name": "birdnet-native", "version": "2.4", "schema": "birdnet_native_2p4", "model_id": "birdnet-native/v2p4", "preset": "birdnet-native-detections"},
-  {"name": "owl", "version": "4.0", "schema": "owl_4p0", "model_id": "owl/v4", "preset": "owl-detections"},
-  {"name": "perch-native", "version": "1.8", "schema": "perch_native_1p8", "model_id": "perch-native/v1p8", "preset": "perch-native-detections"}
-]
+["birdnet-native/2.4", "owl/4.0", "perch-native/1.8"]
 ```
 
-`name` and `version` make the model's URLs: `/<name>/<version>/...`, or `/<name>/latest/...` for the highest version. They come from Robin's `model_id` (`owl/v4` is `owl/4.0`, `birdnet-native/v2p4` is `birdnet-native/2.4`). `preset` is the Robin preset whose detections the model serves; a model with several serves the one with the most files. `schema` is api_dock's internal schema name for the model; the frontend can ignore it.
-
-The list reads the index on each request (about 1 s), so a model Robin adds shows here at once, and its URLs work after the next daily refresh.
+Each entry is the start of the model's URLs: `/<name>/<version>/...`, or `/<name>/latest/...` for the highest version. Names and versions come from Robin's `model_id` (`owl/v4` is `owl/4.0`, `birdnet-native/v2p4` is `birdnet-native/2.4`). A model with several detections presets in the index serves the one with the most files.
 
 
 ## Detections

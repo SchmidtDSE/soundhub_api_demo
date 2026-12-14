@@ -255,8 +255,8 @@ suites:
   - name: Model Listing
     tests:
 
-      - label: GET /models/list
-        path: /models/list
+      - label: GET /databases
+        path: /databases
         note: "the Robin models in the current files index"
 
 
